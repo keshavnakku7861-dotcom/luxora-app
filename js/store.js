@@ -93,6 +93,7 @@
     /* a finish variant (e.g. Oura Ring 4 Ceramic Midnight) shown through its base product */
     variant(p, color) { const v = p && p.variants && p.variants[color]; return v ? { ...p, ...v, id: p.id, variantOf: p.id, variantKey: color, colors: [color], deal: v.deal || null, listPrice: v.listPrice } : p; },
     colorName: (p, c) => (p && p.colorNames && p.colorNames[c]) || (c ? c[0].toUpperCase() + c.slice(1) : ''),
+    colorClass: (p, c) => (p && p.colorClasses && p.colorClasses[c]) || c,
     /* the catalog product a saved/cart line points at, resolved to its finish variant (color) when it has one */
     resolve(item) { const c = item && catalog()[item.id]; return c ? Store.variant(c, item.color) : null; },
     /* the identity a line keeps from the product the shopper actually picked (variant name, image, price, date, link) */

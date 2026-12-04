@@ -49,6 +49,7 @@
       else Shop.show(r.pid, r.query);
       document.title = r.cart ? 'Cart - Luxora' : document.title;
     }
+    if (r.view !== 'shop' && Shop.clearSearch) Shop.clearSearch();
     if (r.view !== 'shop' || !r.cart) Shop.setDrawer(false); else Shop.setDrawer(true);
     cartOpen = !!r.cart;
     if (r.view !== 'assistant') window.scrollTo(0, 0);

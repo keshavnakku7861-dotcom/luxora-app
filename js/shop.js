@@ -13,13 +13,13 @@
     const pp = S.promoPrice(p, color);
     if (pp.promoApplied) return `<span class="pr pr--promo"><strong class="pr__now">${money(pp.price)}</strong> <s>${money(pp.base)}</s>${S.promoTag(pp)}</span>`;
     const tag = S.promoTag(pp);
-    return p.deal && P().priceDrops ? `<span class="pr"><strong class="pr__now">${money(p.price)}</strong> <s>${money(p.listPrice)}</s>${tag}</span>` : tag ? `<span class="pr"><strong>${money(p.price)}</strong>${tag}</span>` : `<strong>${money(p.price)}</strong>`;
+    return p.deal && P().priceDrops ? `<span class="pr"><strong class="pr__now">${money(pp.base)}</strong> <s>${money(p.listPrice)}</s>${tag}</span>` : tag ? `<span class="pr"><strong>${money(pp.base)}</strong>${tag}</span>` : `<strong>${money(pp.base)}</strong>`;
   };
   const P = () => window.LuxoraPrefs.get();
   const st = { cat: 'all', sort: ['price-asc', 'price-desc'].includes(P().sort) ? P().sort : 'featured', q: '' };
   $('#sort').value = st.sort;
   const heart = '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg>';
-  const cname = c => c === 'midnight' ? 'Ceramic Midnight' : c[0].toUpperCase() + c.slice(1);
+  const cname = (p, c) => S.colorName(p, c);
   const hashColor = () => (location.hash.match(/[?&]c=([\w-]+)/) || [])[1];
   S.bind();
   const goSaved = () => { location.hash = '#/saved'; };
@@ -110,8 +110,9 @@
   function renderList() {
     if (st.cat === 'deals' && !dealsOn()) st.cat = 'all';
     const cats = CATS.filter(c => c[0] !== 'deals' || dealsOn());
+    const q = st.q.trim().toLowerCase();
     $('#cats').innerHTML = cats.map(([k, label]) => {
-      const n = products.filter(p => inCat(p, k)).length;
+      const n = products.filter(p => inCat(p, k) && matches(p, q)).length;
       return `<button role="tab" class="cat ${st.cat === k ? 'on' : ''}" data-cat="${k}" aria-selected="${st.cat === k}">${label} <small>${n}</small></button>`;
     }).join('');
     const list = filtered();
@@ -164,7 +165,7 @@
             <div class="price">${p.priceFrom ? '<small class="from">From</small> ' : ''}${priceHtml(p, d.color)}</div>${p.deal && P().priceDrops ? `<div class="dealnote"><span class="dealtag dealtag--inline">-${p.deal.discountPercent}%</span> <b>Deal.</b> ${esc(D.endsText(p.deal))}. ${esc(p.deal.headline)} <span class="dealnote__src">Compared with ${esc(p.deal.listPriceSource || 'the listed price')}.${p.deal.sourceUrl ? ` <a href="${esc(p.deal.sourceUrl)}" target="_blank" rel="noopener noreferrer sponsored">Source<span class="sr-only"> (opens in a new tab)</span></a>` : ''}</span></div>` : ''}
             <p class="desc">${esc(p.description || '')}</p>
             <div class="opt"><span class="lbl">Size${S.needsSize(p) ? ' <small class="req">(required)</small>' : ''}</span><select id="dSize" aria-label="Size" ${S.needsSize(p) ? 'aria-required="true" aria-describedby="dSizeErr"' : ''}>${S.needsSize(p) ? '<option value="">Select a size</option>' : ''}${S.sellableSizes(p).map(s => `<option ${s === d.size ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select><p class="sizeerr" id="dSizeErr" role="alert" hidden>Please select a size before adding this to your cart.</p>${p.sizes.some(S.isSizingKit) ? `<p class="onote kitnote">Not sure of your size? Get a sizing kit from ${esc(p.store)} first. Luxora checkout sells the ring in your size only, never a sizing kit.</p>` : ''}</div>
-            ${base.colors[0] === 'standard' ? '' : `<div class="opt"><span class="lbl">Color: <b>${cname(d.color)}</b></span><div class="sw" id="dSw">${base.colors.map(c => `<button type="button" class="c-${c} ${c === d.color ? 'on' : ''}" data-c="${c}" aria-label="${cname(c)}" aria-pressed="${c === d.color}">${c === d.color ? '&#10003;' : ''}</button>`).join('')}</div></div>`}
+            ${base.colors[0] === 'standard' && !(base.colorNames && base.colorNames[base.colors[0]]) ? '' : `<div class="opt"><span class="lbl">Color: <b>${esc(cname(base, d.color))}</b></span><div class="sw" id="dSw">${base.colors.map(c => `<button type="button" class="c-${esc(S.colorClass(base, c))} ${c === d.color ? 'on' : ''}" data-c="${c}" aria-label="${esc(cname(base, c))}" aria-pressed="${c === d.color}">${c === d.color ? '&#10003;' : ''}</button>`).join('')}</div></div>`}
             <div class="opt"><span class="lbl">Quantity</span><div class="qty"><button id="dMinus" aria-label="Decrease">&minus;</button><span id="dQ">${d.qty}</span><button id="dPlus" aria-label="Increase">+</button></div></div>
             <div class="buyat buyat--detail"><button type="button" class="btn btn--lg btn--orange" id="dBuyNow">Buy now<span class="sr-only"> (opens checkout in a new tab)</span></button></div>
             <p class="onote amzdisc">${S.DISCLOSURE} Amazon's price and availability can differ from the price shown here.</p>
@@ -194,7 +195,7 @@
       const px = e.target.closest('[data-proxy]'); if (px) { $('#' + px.dataset.proxy).click(); return; }   // sticky mobile bar = same actions as the buttons above
       const v = e.target.closest('[data-view]'); if (v) { d.view = +v.dataset.view; root.querySelector('.gallery__main').innerHTML = Art.product(p, d.view); root.querySelectorAll('.gallery__thumbs button').forEach((b, i) => b.classList.toggle('on', i === d.view)); }
       const c = e.target.closest('#dSw button'); if (c && base.variants) { const keep = $('#dSize') ? $('#dSize').value : d.size; d.color = c.dataset.c; d.size = keep; p = S.variant(base, d.color); history.replaceState(null, '', '#/shop/p/' + base.id + (p.variantKey ? '?c=' + p.variantKey : '')); draw(); return; }
-      if (c) { d.color = c.dataset.c; const s = $('#dSw'); s.querySelectorAll('button').forEach(b => { const on = b.dataset.c === d.color; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = on ? '&#10003;' : ''; }); s.previousElementSibling.innerHTML = `Color: <b>${cname(d.color)}</b>`; }
+      if (c) { d.color = c.dataset.c; const s = $('#dSw'); s.querySelectorAll('button').forEach(b => { const on = b.dataset.c === d.color; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = on ? '&#10003;' : ''; }); s.previousElementSibling.innerHTML = `Color: <b>${esc(cname(base, d.color))}</b>`; }
       if (e.target.closest('#dMinus')) { d.qty = Math.max(1, d.qty - 1); $('#dQ').textContent = d.qty; }
       if (e.target.closest('#dPlus')) { d.qty = Math.min(9, d.qty + 1); $('#dQ').textContent = d.qty; }
       const sizeOk = () => { const sz = $('#dSize'), bad = S.needsSize(p) && !sz.value; $('#dSizeErr').hidden = !bad; bad ? sz.setAttribute('aria-invalid', 'true') : sz.removeAttribute('aria-invalid'); if (bad) sz.focus(); return !bad; };
@@ -255,7 +256,7 @@
     else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
-  window.LuxoraShop = { show, setDrawer, isShown: () => shown, setReturn: h => { returnTo = h; }, checkout: () => openCheckout() };
+  window.LuxoraShop = { show, setDrawer, isShown: () => shown, setReturn: h => { returnTo = h; }, clearSearch: () => { st.q = ''; const q = $('#shopQ'); if (q) q.value = ''; }, checkout: () => openCheckout() };
 
   /* ---------- cart drawer ---------- */
   const openDrawer = () => { if (location.hash !== '#/cart') location.hash = '#/cart'; else setDrawer(true); };
@@ -266,10 +267,10 @@
     $('#drawerCount').textContent = cart.length ? `(${S.count()})` : '';
     if (!cart.length) { body.innerHTML = `<div class="none"><h3>Your cart is empty</h3><p>Add something you like from the store.</p><button class="btn btn--sm" data-close-drawer>Continue shopping</button></div>`; foot.innerHTML = ''; return; }
     body.innerHTML = cart.map((i, idx) => {
-      const f = S.info(i);
+      const p = byId[i.id], f = S.info(i);
       return `<article class="line"><a class="line__img" href="#/shop/p/${f.id}${f.variantKey ? '?c=' + f.variantKey : ''}" data-close-drawer>${Art.product({ id: f.id, name: f.name, imageId: f.imageId })}</a>
         <div><div class="pcard__store">${esc(f.store)}</div><div class="line__name">${esc(f.name)}</div>
-          <div class="line__opts">${esc(i.size)} &middot; <i class="dot c-${esc(i.color)}"></i>${cname(i.color)}</div>
+          <div class="line__opts">${esc(i.size)} &middot; <i class="dot c-${esc(S.colorClass(p, i.color))}"></i>${esc(cname(p, i.color))}</div>
           <div class="line__ctl"><div class="qty"><button data-dec="${idx}" aria-label="Decrease quantity of ${esc(f.name)}">&minus;</button><span>${i.qty}</span><button data-inc="${idx}" aria-label="Increase quantity of ${esc(f.name)}">+</button></div><button class="rm" data-rm="${idx}">Remove</button></div></div>
         <div class="line__price">${money(f.price * i.qty)}${f.promoApplied ? ` <s class="was">${money(f.basePrice * i.qty)}</s>` : ''}${S.promoTag({ code: S.promo(), percent: S.promoPercent(), promoApplied: f.promoApplied, dealExcluded: f.dealExcluded })}</div></article>`;
     }).join('');

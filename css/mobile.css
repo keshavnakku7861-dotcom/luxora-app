@@ -110,10 +110,10 @@
   .panel .buy { grid-template-columns: auto minmax(0, 1fr) 44px; gap: 8px; min-height: 48px; }
   .panel .qty button { width: 32px; }
   .panel .confirm { white-space: normal; }
-  #drawer { inset: 0 0 calc(82px + env(safe-area-inset-bottom, 0px)); }
+  #drawer { inset: 0; }
   .drawer__head { padding: max(12px, env(safe-area-inset-top, 0px)) 16px 12px; }
   .drawer__body { padding: 0 16px; overscroll-behavior: contain; }
-  .drawer__foot { padding: 14px 16px; }
+  .drawer__foot { padding: 14px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
   #drawer .x { width: 44px; height: 44px; }
   #drawer .line { grid-template-columns: 64px minmax(0, 1fr); gap: 10px 12px; }
   #drawer .line__img { width: 64px; height: 76px; }

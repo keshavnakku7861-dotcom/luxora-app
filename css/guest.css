@@ -24,5 +24,13 @@
   .stickybuy__price { font-weight: 600; font-size: 16px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .stickybuy__price s, .stickybuy__price .promotag, .stickybuy__price small { display: none; }
   .stickybuy .btn { height: 44px; padding: 0 14px; font-size: 14px; white-space: nowrap; }
-  #detailView:not([hidden]) { padding-bottom: 96px; }
+  #detailView:not([hidden]) .crumbs { margin-bottom: 8px; }
+  #detailView:not([hidden]) .detail { gap: 10px; }
+  #detailView:not([hidden]) .gallery__main { width: min(190px, 100%); height: 190px; aspect-ratio: 1 / 1; margin-inline: auto; }
+  #detailView:not([hidden]) .gallery__main .pimg { width: 100%; height: 100%; object-fit: contain; }
+  #detailView:not([hidden]) .gallery__thumbs { margin-top: 8px; grid-template-columns: repeat(3, 46px); gap: 8px; }
+  #detailView:not([hidden]) .info h1 { font-size: 24px; line-height: 1.12; margin: 2px 0 4px; }
+  #detailView:not([hidden]) .info .rate { margin-bottom: 4px; }
+  #detailView:not([hidden]) .info .price { margin-bottom: 10px; }
+  #detailView:not([hidden]) { padding-bottom: calc(168px + env(safe-area-inset-bottom, 0px)); }
 }

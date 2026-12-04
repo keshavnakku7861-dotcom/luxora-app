@@ -87,7 +87,7 @@ const products = [
     description: 'Apple iPad mini with the A20 Pro chip: 128GB, Wi-Fi, Midnight.',
     highlights: ['A20 Pro chip', '128GB, Wi-Fi', 'Compact tablet'],
     price: 699, tags: ['premium', 'work', 'travel', 'reading', 'iphone', 'everyday'],
-    sizes: ['One size'], colors: ['standard'], optionsNote: 'This listing is the 128GB Wi-Fi model in Midnight.',
+    sizes: ['One size'], colors: ['standard'], colorNames: { standard: 'Midnight' }, colorClasses: { standard: 'midnight' }, optionsNote: 'This listing is the 128GB Wi-Fi model in Midnight.',
     preorder: { releases: '2026-11-06' },
     retailer: { name: 'Amazon', url: 'https://www.amazon.com/dp/B0HPC1JLCQ' }, alsoAt: [], checkedAt: '2026-11-04' },
   { id: 'kindle-16gb-2026', name: 'Amazon Kindle 16GB (2026)', store: 'Amazon', category: 'e-readers', kind: 'ereader', tone: 'dark',
@@ -341,8 +341,18 @@ const SIZE_ASK = /\b(size|sizes|sizing|fit|fits|tailles?|tallas?)\b|gr(ö|oe)(ß
 const OPTION_ASK = /\b(size|sizes|sizing|colou?rs?|finish(es)?|tailles?|tallas?|couleurs?|colores|farben?)\b|gr(ö|oe)(ß|ss)en?\b/;
 /* "the Oura ring" names no exact model: take the first catalog product of that brand (and category, if one was named). */
 const brandPick = (lower, cats) => products.find(p => new RegExp('\\b' + p.store.toLowerCase() + '\\b').test(lower) && (!cats.length || cats.includes(p.category)));
+function pickVariant(p, lower) {
+  if (!p || !p.variants) return p;
+  const keys = Object.keys(p.variants).filter(k => new RegExp('\\b' + k + '\\b').test(lower) || (p.variants[k].label && lower.includes(p.variants[k].label.toLowerCase())));
+  if (keys.length !== 1) return p;
+  const baseColor = (p.colors || [])[0];
+  if (baseColor && new RegExp('\\b' + baseColor + '\\b').test(lower)) return p;
+  const vk = keys[0], v = p.variants[vk];
+  return { ...p, ...v, id: p.id, variantOf: p.id, variantKey: vk, colors: [vk], deal: v.deal || null };
+}
 function sizeOrColor(lower, p, lang = 'en') {
-  const ask = (reply, followUp) => ({ keep: true, title: { fr: 'Votre choix', es: 'Tu elección', de: 'Deine Wahl' }[lang] || 'Your pick', products: [p], reply, followUp: followUp || 'Want me to save it, or compare it with another one?' });
+  const vp = pickVariant(p, lower);
+  const ask = (reply, followUp, prod = vp) => ({ keep: true, title: { fr: 'Votre choix', es: 'Tu elección', de: 'Deine Wahl' }[lang] || 'Your pick', products: [prod], reply, followUp: followUp || 'Want me to save it, or compare it with another one?' });
   if (SIZE_ASK.test(lower)) {
     const real = (p.sizes || []).filter(x => x !== 'One size' && /\d/.test(x)).map(x => x.replace(/^size\s*/i, ''));
     if (real.length) {
@@ -372,8 +382,11 @@ function sizeOrColor(lower, p, lang = 'en') {
     if (!list) return ask(`Here we only list one colour of ${p.name}. ${p.optionsNote || 'Other colours may be on the retailer page.'}`.trim());
     const hit = asked && names.some(n => n.toLowerCase().includes(asked === 'grey' ? 'gray' : asked));
     const dark = asked === 'black' && names.some(n => /midnight|graphite/i.test(n));
-    const lead = hit ? `Yes! ${p.name} comes in ${list}.` : dark ? `Not black exactly, but close: ${p.name} comes in ${list}.` : asked ? `Not in ${asked} here. ${p.name} comes in ${list}.` : `${p.name} comes in ${list}.`;
-    return ask(`${lead}${vprice ? ` The base is ${money(p.price)}; ${vprice}.` : ''}`, 'Want me to pull up one of them?');
+    const lead = hit ? `Yes! ${p.name} comes in ${list}.` : dark ? `Not black exactly, but close: ${p.name} comes in ${list}.` : asked ? `Not in ${asked}, sorry! ${names.length > 1 ? `Here we list ${p.name} in ${list}.` : `Here we only list ${p.name} in ${list}.`}` : `${p.name} comes in ${list}.`;
+    /* only offer "one of them" when there are several finishes; for a dark-finish ask, point at a sibling product that has one */
+    const darkSibling = asked === 'black' && !hit && !dark && products.some(x => x.id !== p.id && x.category === p.category && (x.colors || []).some(c => /midnight|graphite|black|dark/i.test((x.colorNames && x.colorNames[c]) || c)));
+    const catLabel = { 'smart-rings': 'rings', smartwatches: 'watches', earbuds: 'earbuds', headphones: 'headphones' }[p.category];
+    return ask(`${lead}${vprice ? ` The base is ${money(p.price)}; ${vprice}.` : ''}`, names.length > 1 ? 'Want me to pull up one of them?' : darkSibling && catLabel ? `Want me to show you ${catLabel} that come in a darker finish?` : undefined, vp);
   }
   return null;
 }
@@ -397,7 +410,8 @@ function compatibility(lower, ctx, cats, named, budget) {
       if (target) break;
     }
   }
-  const answer = (reply, ps) => ({ keep: true, title: 'Phone compatibility', reply, products: ps, followUp: 'Check the retailer’s compatibility requirements for your exact phone model before buying.' });
+  /* The reply already carries the "check the retailer's requirements" caveat once; the chip only offers a next step. */
+  const answer = (reply, ps) => ({ keep: true, title: 'Phone compatibility', reply, products: ps, followUp: ps.length > 2 ? 'Want me to compare these?' : ps.length === 2 ? 'Want me to compare these two?' : ps.length === 1 ? 'Want me to save it for later?' : '' });
   const bluetoothAudio = p => ['studio-cans', 'calm-over-ear', 'drift-buds'].includes(p.id);
   if (target) {
     const androidOnly = /android.*samsung only/i.test((target.highlights || []).join(' '));
@@ -405,7 +419,7 @@ function compatibility(lower, ctx, cats, named, budget) {
     if (bluetoothAudio(target)) return answer(`${target.name} pairs with ${phone} over Bluetooth for audio. That does not guarantee every app feature; check the retailer’s requirements for your exact phone.`, [target]);
     if (target.id === 'echo-buds-pro' && ios) return answer(`${target.name} is an iPhone-focused pick in our catalog. Check Apple’s supported devices and software versions for your exact ${device}.`, [target]);
     const alternative = !ios && products.find(p => p.category === target.category && /android.*samsung only/i.test((p.highlights || []).join(' ')));
-    return answer(`I don't have verified ${device === 'samsung' ? 'Samsung' : device} compatibility details for ${target.name} in our catalog, so I can't confirm that it works with ${phone}. Check ${target.store}’s compatibility requirements.${alternative ? ` ${alternative.name} does have an Android / Samsung only note in our catalog, if you'd like an alternative.` : ''}`, [target, ...(alternative ? [alternative] : [])]);
+    return answer(`I don't have verified ${({ iphone: 'iPhone', ipad: 'iPad', samsung: 'Samsung', galaxy: 'Galaxy', android: 'Android', pixel: 'Pixel' })[device]} compatibility details for ${target.name} in our catalog, so I can't confirm that it works with ${phone}. Check ${target.store}’s compatibility requirements.${alternative ? ` ${alternative.name} does have an Android / Samsung only note in our catalog, if you'd like an alternative.` : ''}`, [target, ...(alternative ? [alternative] : [])]);
   }
   if (cats.some(c => c === 'headphones' || c === 'earbuds')) {
     let ps = products.filter(p => cats.includes(p.category) && (budget == null || p.price <= budget));
@@ -477,7 +491,7 @@ async function respond(message, ctx = {}) {
     if (so) return so;
   }
   if (named.length === 1 && !comparing) {
-    const p = named[0], also = (p.alsoAt || []).map(a => `${a.name}${a.price ? ' (' + money(a.price) + ')' : ''}`).join(', ');
+    const p = pickVariant(named[0], lower), also = (p.alsoAt || []).map(a => `${a.name}${a.price ? ' (' + money(a.price) + ')' : ''}`).join(', ');
     return { title: 'Your pick', products: [p], followUp: 'Want me to save it, or compare it with another one?', reply: `${p.name} (${p.store}) is ${money(p.price)} (${ck(p)}), and the ${pre(p) ? 'Pre-order' : 'Buy now'} button takes you to it.${pre(p)} ${p.description || ''}${also ? ` Also at ${also}.` : ''}`.replace(/\s+/g, ' ').trim() };
   }
   if (comparing && named.length === 1 && last.length) return sideBySide(named[0], last.find(p => p !== named[0]) || named[0]);
@@ -565,6 +579,21 @@ async function respondCore(message, ctx = {}) {
     return { title: 'Not in the catalog', reply: `Luxora doesn't carry ${plural} yet, sorry! Right now I can help with ${SCOPE}. Want me to show you something from those?`, products: [] };
   }
 
+  // a named product Luxora does not carry (e.g. "AirPods or Galaxy Buds"): say so first, then offer what we do carry in that category
+  const missing = (lower.match(/\b(?:(?:samsung\s+)?galaxy\s+buds?(?:\s*\d+)?(?:\s+(?:pro|fe|live|core))?|samsung\s+buds?|pixel\s+buds?(?:\s+pro)?|nothing\s+ear|jabra(?:\s+elite)?|beats(?:\s+(?:studio|solo|fit|flex)\s*\w*)?|bose(?:\s+quietcomfort|\s+qc\s*\w*)?|sennheiser(?:\s+momentum)?)\b/) || [])[0];
+  if (missing && !allProducts.some(x => [x.name, ...(x.aliases || [])].some(n => n && String(n).toLowerCase().includes(missing))) && rules.langOf(text, ctx) === 'en') {
+    const earbudAsk = /buds|ear/.test(missing) && !/headphones?/.test(lower), cat = earbudAsk ? 'earbuds' : (rules.detectCategories(lower)[0] || (/buds|ear/.test(missing) ? 'earbuds' : 'headphones'));
+    const named = rules.namedProducts(lower).filter(x => x.category === cat);
+    const pool = [...named, ...allProducts.filter(x => x.category === cat && !named.includes(x)).sort((a, b) => a.price - b.price)].slice(0, 3);
+    if (pool.length) {
+      const label = missing.replace(/\b\w/g, c => c.toUpperCase()).replace(/\bQc\b/, 'QC');
+      const [first, ...rest] = pool, anc = x => /noise[- ]cancel/i.test((x.highlights || []).join(' ') + ' ' + (x.description || ''));
+      const cheaper = rest.find(x => x.price < first.price);
+      const tail = cheaper ? `, and if you want a cheaper ${cat === 'earbuds' ? 'pair' : 'option'}${anc(cheaper) ? ' with noise cancelling' : ''}, the ${cheaper.name} ${cat === 'earbuds' ? 'are' : 'is'} ${money(cheaper.price)}` : rest.length ? `, and the ${rest.map(x => `${x.name} at ${money(x.price)}`).join(' and ')}` : '';
+      return { title: `${cat === 'earbuds' ? 'Earbuds' : 'Headphones'} we carry`, products: pool.slice(0, 2), reply: `We don't carry ${label} right now, so I can't compare ${/s$|buds/i.test(label) ? 'those' : 'that one'} directly. We do have the ${first.name} at ${money(first.price)}${tail}. ${checkedLine(pool.slice(0, 2))}`, followUp: pool.length > 1 ? 'Want me to compare these two?' : 'Want me to save it for later?' };
+    }
+  }
+
   if (!/\b(rings?|watch(es)?|buds|earbuds?|headphones?|cans|tablets?|ipads?|kindles?|e-?readers?|echo|speakers?)\b/.test(lower) && /\b(grocer(y|ies)|food|snacks?|fashion|clothes|clothing|something to wear|shoes|sneakers|dress(es)?|shirts?|jackets?)\b/.test(lower)) {
     const which = /\b(fashion|clothes|clothing|something to wear|shoes|sneakers|dress(es)?|shirts?|jackets?)\b/.test(lower) ? 'Fashion' : 'Groceries';
     return { reply: `${which} isn't on Luxora's shelves just yet, so I can't recommend anything there right now. What I can do well is electronics: smart rings, smartwatches, earbuds, headphones, tablets, e-readers and smart speakers. Want me to pull up the top picks?`, products: [] };
@@ -628,6 +657,7 @@ async function respondCore(message, ctx = {}) {
     let ps = hc.length ? allProducts.filter(p => hc.includes(p.category) && p.price <= amt).sort((a, b) => b.price - a.price).slice(0, 3) : featured([], amt);
     if (!ps.length) {
       const cheapest = [...allProducts].filter(p => !hc.length || hc.includes(p.category)).sort((a, b) => a.price - b.price)[0];
+      if (amt < cheapest.price * 0.5) { const cl = hc.length && categories[hc[0]] ? categories[hc[0]].label.toLowerCase() : ''; return { title: 'Closest match', products: [cheapest], reply: `${cl ? cl[0].toUpperCase() + cl.slice(1) + ' here start' : 'Prices here start'} at ${money(cheapest.price)}, so ${money(amt)} won't cover ${cl ? 'one' : 'anything'}, sorry! The cheapest is the ${cheapest.name} at ${money(cheapest.price)}. ${checkedLine([cheapest])}`, followUp: 'Want me to look for something else around that price?' }; }
       return { title: 'Closest match', products: [cheapest], reply: `Ah, ${money(amt)} is a little tight for what we carry${hc.length ? ' there' : ''}. The most affordable is the ${cheapest.name} at ${money(cheapest.price)}. ${checkedLine([cheapest])}`, followUp: 'Want me to look at something else instead?' };
     }
     const lead = wasPop ? `Nice, with ${money(amt)} you can grab any of the popular picks` : hc.length ? `Got it, ${money(amt)} for ${categories[hc[0]].label.toLowerCase()}` : `Nice, ${money(amt)} goes a long way here`;
@@ -661,6 +691,8 @@ async function respondCore(message, ctx = {}) {
   if (out.title === 'Closest match') {
     const c = p[0], cat = categories[c.category], label = cat ? cat.label.toLowerCase() : 'these';
     const b = rules.parseBudget(text);
+    /* far below the cheapest (under half): say plainly where prices start; near misses keep the softer wording */
+    if (b != null && b < c.price * 0.5) return { ...out, reply: `${label[0].toUpperCase() + label.slice(1)} here start at ${money(c.price)}, so ${money(b)} won't cover one, sorry! The cheapest is the ${c.name} at ${money(c.price)}. ${checkedLine([c])}`, followUp: 'Want me to look for something else around that price?' };
     const gap = b != null ? (b >= c.price * 0.8 ? `Ah, ${money(b)} is just a bit under what ${label} go for here.` : `Ah, ${money(b)} is a bit tight for ${label} here.`) : `${label[0].toUpperCase() + label.slice(1)} here start a little higher than that.`;
     return { ...out, reply: `${gap} The most affordable is the ${c.name} at ${money(c.price)}. ${checkedLine([c])}`, followUp: 'Want me to look at something else in your budget instead?' };
   }

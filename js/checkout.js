@@ -57,7 +57,7 @@
   const items = () => st.doneItems ? st.doneItems : ses.mode === 'cart' ? S.cart().map(i => ({ id: i.id, color: i.color, size: i.size, qty: i.qty })) : ses.items;
   const quote = () => Pr.quote(items(), st.method, st.doneItems ? st.donePromo : S.promo());
   const nameOf = (id, color) => { const p = byId[id], v = p && p.variants && p.variants[color]; return (v && v.name) || (p && p.name) || 'Product'; };
-  const optsOf = i => { const p = byId[i.id]; const bits = []; if (p && p.colors && p.colors[0] !== 'standard') bits.push(S.colorName(p, i.color)); if (i.size && i.size !== 'One size') bits.push(i.size); return bits.join(' · '); };
+  const optsOf = i => { const p = byId[i.id]; const bits = []; if (p && p.colors && (p.colors[0] !== 'standard' || (p.colorNames && p.colorNames[i.color]))) bits.push(S.colorName(p, i.color)); if (i.size && i.size !== 'One size') bits.push(i.size); return bits.join(' · '); };
   const imgOf = i => { const p = byId[i.id], v = p && p.variants && p.variants[i.color]; return Art.product({ id: i.id, imageId: (v && v.imageId) || (p && p.imageId) || i.id, name: nameOf(i.id, i.color) }, 0); };
   const checkedOf = i => { const p = byId[i.id], v = p && p.variants && p.variants[i.color]; return S.checked(v && v.checkedAt ? v : p); };
   const backHref = () => {

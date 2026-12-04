@@ -2,7 +2,7 @@
 (() => {
   const $ = s => document.querySelector(s);
   const S = window.LuxoraStore, money = S.money, esc = S.esc, byId = Object.fromEntries([...(window.LuxoraOffline.products || []), ...(window.LuxoraOffline.drops || [])].map(p => [p.id, p]));
-  const cname = c => c[0].toUpperCase() + c.slice(1);
+  const cname = (p, c) => S.colorName(p, c);
   S.bind();
   function toast(t, link) {
     const el = $('#toast'); el.textContent = t; if (link) el.insertAdjacentHTML('beforeend', ` &middot; <a href="${link[1]}">${link[0]}</a>`);
@@ -22,7 +22,7 @@
       return `<article class="line">
         <a class="line__img" href="#/shop/p/${p.id}${q}" aria-label="View ${esc(f.name)}">${LuxoraArt.product({ ...p, name: f.name, imageId: f.imageId })}</a>
         <div><div class="line__store">${esc(p.store)}</div><h2 class="line__name"><a href="#/shop/p/${p.id}${q}">${esc(f.name)}</a></h2>
-          <div class="line__opts"><span>Size: ${esc(size)}</span><span><i class="dot c-${esc(color)}"></i>${cname(color)}</span><span>${esc(S.checked({ checkedAt: f.checkedAt }).replace('Price checked', 'Checked'))}</span></div>
+          <div class="line__opts"><span>Size: ${esc(size)}</span><span><i class="dot c-${esc(S.colorClass(p, color))}"></i>${esc(cname(p, color))}</span><span>${esc(S.checked({ checkedAt: f.checkedAt }).replace('Price checked', 'Checked'))}</span></div>
           <div class="line__ctl">${S.comingSoon(p) ? '<span class="soonlbl">Coming soon</span>' : `<button class="btn btn--sm" data-move="${p.id}">${S.needsSize(p) && !S.validSize(p, x.size) ? 'Choose size' : 'Move to cart'}</button>`}<button class="rm" data-unsave="${p.id}">Remove</button></div></div>
         <div class="line__price">${S.comingSoon(p) ? money(p.price) : `${money(f.price)}${f.promoApplied ? ` <s class="was">${money(f.basePrice)}</s>` : ''}${S.promoTag({ code: S.promo(), percent: S.promoPercent(), promoApplied: f.promoApplied, dealExcluded: f.dealExcluded })}`}</div></article>`;
     }).join('');

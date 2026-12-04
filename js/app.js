@@ -26,7 +26,7 @@
       id: p.id,
       name: p.name,
       category: p.category,
-      price: p.price,
+      price: window.LuxoraPrices ? window.LuxoraPrices.unitPrice(p.id, p.colors[0]) : p.price,
       description: p.description,
       highlights: p.highlights || [],
       tags: p.tags || [],
@@ -35,6 +35,7 @@
       aliases: p.aliases || [],
       sizes: p.sizes || [],
       colors: (p.colors || []).filter(c => c !== 'standard').map(c => (p.colorNames && p.colorNames[c]) || c[0].toUpperCase() + c.slice(1)),
+      variants: p.variants ? Object.fromEntries(Object.entries(p.variants).map(([k, v]) => [k, { name: v.name, label: v.label, price: window.LuxoraPrices ? window.LuxoraPrices.unitPrice(p.id, k) : v.price }])) : undefined,
       optionsNote: p.optionsNote || '',
       checkedAt: p.checkedAt || ''
     }))
@@ -44,9 +45,23 @@
       if (!res.ok) return null;
       const data = await res.json();
       if (!(data && typeof data.reply === 'string' && Array.isArray(data.products))) return null;
-      // the page's own catalog is authoritative for product fields (live deal prices, tagged Amazon links, ...)
+      // the page's own catalog is authoritative for product fields (live deal prices, tagged Amazon links, variant prices/images)
       const byId = Object.fromEntries(window.LuxoraOffline.products.map(x => [x.id, x]));
-      data.products = data.products.map(x => Object.assign({}, x, byId[x.id] || {}));
+      const msgLow = String(message || '').toLowerCase();
+      const pickVar = (base, raw) => {
+        if (!base || !base.variants) return base;
+        const explicit = String((raw && (raw.variantKey || raw.color)) || '').toLowerCase();
+        const keys = Object.keys(base.variants);
+        if (explicit) {
+          const hit = keys.find(k => k === explicit || (base.variants[k].label || '').toLowerCase() === explicit || (base.variants[k].name || '').toLowerCase() === explicit);
+          if (hit) return S.variant(base, hit);
+        }
+        const matched = keys.filter(k => new RegExp('\\b' + k + '\\b').test(msgLow) || (base.variants[k].label && msgLow.includes(base.variants[k].label.toLowerCase())));
+        const baseColor = (base.colors || [])[0];
+        if (matched.length === 1 && !(baseColor && new RegExp('\\b' + baseColor + '\\b').test(msgLow))) return S.variant(base, matched[0]);
+        return base;
+      };
+      data.products = data.products.map(x => { const b = byId[x.id]; return b ? pickVar(b, x) : x; });
       return data;
     } catch (e) { return null; } finally { clearTimeout(timer); }
   }
@@ -132,7 +147,7 @@ const history = recent.slice(-8).flatMap(h => {
     return text + ' under $' + b;
   }
   /* chat card price: promo price with the struck base price on full-price items; deal items keep their deal price */
-  function cardPrice(pr) { const pp = S.promoPrice(pr); return pp.promoApplied ? `${money(pp.price)} <s class="was">${money(pp.base)}</s> ${S.promoTag(pp)}` : `${money(pr.price)}${pp.dealExcluded && pp.code ? ' ' + S.promoTag(pp) : ''}`; }
+  function cardPrice(pr) { const pp = S.promoPrice(pr, pr.variantKey); return pp.promoApplied ? `${money(pp.price)} <s class="was">${money(pp.base)}</s> ${S.promoTag(pp)}` : `${money(pp.base)}${pp.dealExcluded && pp.code ? ' ' + S.promoTag(pp) : ''}`; }
   function botMsg(raw) {
     const P = LuxoraPrefs.get(), data = shape(raw, P);
     const [wrap, m] = botWrap();
@@ -142,7 +157,7 @@ const history = recent.slice(-8).flatMap(h => {
       const h = el('h3'); h.setAttribute('data-no-i18n', ''); h.textContent = data.title || 'Top suggested'; m.append(h);
       const cards = el('div', 'cards');
       data.products.forEach(pr => {
-        const c = el('div', 'card'); c.dataset.id = pr.id; c.tabIndex = 0; c.setAttribute('role', 'button'); c.setAttribute('aria-label', `View ${pr.name}`);
+        const c = el('div', 'card'); c.dataset.id = pr.id; if (pr.variantKey) c.dataset.color = pr.variantKey; c.tabIndex = 0; c.setAttribute('role', 'button'); c.setAttribute('aria-label', `View ${pr.name}`);
         c.innerHTML = `<div class="card__art">${LuxoraArt.product(pr)}${LuxoraArt.illus}</div><div class="card__name">${esc(pr.name)}</div>${S.preorderTag(pr)}<div class="card__price">${cardPrice(pr)}</div>`;
         const heart = el('button', 'card__heart' + (S.isSaved(pr.id) ? ' on' : ''), heartSvg); heart.type = 'button'; heart.setAttribute('aria-label', `Save ${pr.name}`); heart.setAttribute('aria-pressed', S.isSaved(pr.id));
         heart.addEventListener('click', e => { e.stopPropagation(); const on = toggleSave(pr); heart.classList.toggle('on', on); heart.setAttribute('aria-pressed', on); if (current && current.id === pr.id) renderPanel(); });
@@ -157,7 +172,7 @@ const history = recent.slice(-8).flatMap(h => {
       const f = el('p', 'follow'); f.setAttribute('data-no-i18n', ''); f.textContent = data.followUp || 'Want me to compare any of these, or save one for later?'; m.append(f);
     }
     feed.append(wrap); scroll();
-    if (!restoring) { hist.push({ r: 'b', reply: raw.reply, title: raw.title || '', followUp: raw.followUp || '', ids: (raw.products || []).map(x => x.id), link: !!raw.cartLink }); saveHist(); }
+    if (!restoring) { hist.push({ r: 'b', reply: raw.reply, title: raw.title || '', followUp: raw.followUp || '', ids: (raw.products || []).map(x => x.id), items: (raw.products || []).map(x => ({ id: x.id, c: x.variantKey || '' })), link: !!raw.cartLink }); saveHist(); }
   }
   async function send(text, file) {
     text = text.trim(); if (!text) return;
@@ -204,7 +219,7 @@ const history = recent.slice(-8).flatMap(h => {
     else if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.querySelector('.panel__title'))) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
-  function show(p) { current = p; sel = { size: '', sizeErr: false, color: p.colors[0], qty: 1, view: 0 }; renderPanel(); }
+  function show(p) { const base = (p && p.variantOf && window.LuxoraOffline.products.find(x => x.id === p.variantOf)) || p; current = base; sel = { size: '', sizeErr: false, color: (p && p.variantKey) || base.colors[0], qty: 1, view: 0 }; renderPanel(); }
   /* a ring size is required; "Sizing kit" is never a cart size (it comes from the brand, not Luxora checkout) */
   const chosen = () => ({ size: sel.size || (S.needsSize(current) ? '' : current.sizes[0]), color: sel.color, qty: sel.qty });
   /* the product as picked: the finish variant (e.g. Oura Ring 4 Ceramic Midnight, $399) carries its own price and name */
@@ -225,14 +240,14 @@ const history = recent.slice(-8).flatMap(h => {
       <div class="prod__top">
         <div class="prod__id"><div class="store">${esc(p.store)}</div><div class="prod__name">${esc(p.name)}</div>
           <div class="pnote">${S.checked(p)} &middot; ${esc(p.retailer.name)}</div></div>
-        <div class="prod__price">${p.priceFrom ? '<small>From</small> ' : ''}${(() => { const pp = S.promoPrice(p, sel.color); return pp.promoApplied ? `${money(pp.price)} <s class="was">${money(pp.base)}</s>${S.promoTag(pp, 'promotag--block')}` : `${money(p.price)}${p.listPrice && LuxoraPrefs.get().priceDrops ? ` <s class="was">${money(p.listPrice)}</s>` : ''}${S.promoTag(pp, 'promotag--block')}`; })()}</div>
+        <div class="prod__price">${p.priceFrom ? '<small>From</small> ' : ''}${(() => { const pp = S.promoPrice(p, sel.color); return pp.promoApplied ? `${money(pp.price)} <s class="was">${money(pp.base)}</s>${S.promoTag(pp, 'promotag--block')}` : `${money(pp.base)}${p.listPrice && LuxoraPrefs.get().priceDrops ? ` <s class="was">${money(p.listPrice)}</s>` : ''}${S.promoTag(pp, 'promotag--block')}`; })()}</div>
       </div>
       <div class="opts">
         ${S.needsSize(p) ? `<div class="field"><span class="lbl" id="sizeLbl">Size <small class="req">(required)</small></span>
           <select id="size" aria-label="Select your size" aria-required="true" aria-describedby="sizeErr" ${sel.sizeErr ? 'aria-invalid="true"' : ''}><option value="">Select your size</option>${S.sellableSizes(base).map(s => `<option ${s === sel.size ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
           <p class="sizeerr" id="sizeErr" role="alert" ${sel.sizeErr ? '' : 'hidden'}>Please select a size before adding this to your cart.</p>
           ${hasKit ? `<p class="onote kitnote">Not sure of your size? Get a sizing kit from ${esc(base.store)} first. Luxora checkout sells the ring in your size only, never a sizing kit.</p>` : ''}</div>` : ''}
-        ${base.colors[0] === 'standard' ? '' : `<div class="field"><span class="lbl">Select color</span><div class="sw" id="sw">${base.colors.map(c => `<button type="button" class="c-${c} ${c === sel.color ? 'on' : ''}" data-c="${c}" aria-label="${c}" aria-pressed="${c === sel.color}">${c === sel.color ? '&#10003;' : ''}</button>`).join('')}</div></div>`}
+        ${base.colors[0] === 'standard' && !(base.colorNames && base.colorNames[base.colors[0]]) ? '' : `<div class="field"><span class="lbl">Select color</span><div class="sw" id="sw">${base.colors.map(c => `<button type="button" class="c-${esc(S.colorClass(base, c))} ${c === sel.color ? 'on' : ''}" data-c="${c}" aria-label="${esc(S.colorName(base, c))}" aria-pressed="${c === sel.color}">${c === sel.color ? '&#10003;' : ''}</button>`).join('')}</div></div>`}
       </div>
       ${p.optionsNote ? `<p class="onote">${esc(p.optionsNote)}</p>` : ''}
       <div class="buy">
@@ -273,7 +288,7 @@ const history = recent.slice(-8).flatMap(h => {
   document.addEventListener('luxora:promo', () => {
     if (current) renderPanel();
     const byId = Object.fromEntries(window.LuxoraOffline.products.map(x => [x.id, x]));
-    feed.querySelectorAll('.card[data-id]').forEach(c => { const pr = byId[c.dataset.id], el = c.querySelector('.card__price'); if (pr && el) el.innerHTML = cardPrice(pr); });
+    feed.querySelectorAll('.card[data-id]').forEach(c => { const base = byId[c.dataset.id], pr = base && c.dataset.color ? S.variant(base, c.dataset.color) : base, el = c.querySelector('.card__price'); if (pr && el) el.innerHTML = cardPrice(pr); });
   });
 
   /* Settings > Your data > Clear chat history */
@@ -293,7 +308,7 @@ const history = recent.slice(-8).flatMap(h => {
     items.forEach(h => {
       if (h.r === 'u') userMsg(h.t, h.f);
       else {
-        botMsg({ reply: h.reply, title: h.title, followUp: h.followUp, products: (h.ids || []).map(i => byId[i]).filter(Boolean) });
+        botMsg({ reply: h.reply, title: h.title, followUp: h.followUp, products: (h.items || (h.ids || []).map(i => ({ id: i, c: '' }))).map(it => { const b = byId[it.id]; return b && it.c ? S.variant(b, it.c) : b; }).filter(Boolean) });
         if (h.link) { const last = feed.lastElementChild?.querySelector('.msg__body'); if (last) { const l = el('a', 'btn btn--sm cart-link', window.LuxoraI18n ? LuxoraI18n.t('Go to cart') : 'Go to cart'); l.href = '#/cart'; l.style.alignSelf = 'flex-start'; last.append(l); } }
       }
     });
