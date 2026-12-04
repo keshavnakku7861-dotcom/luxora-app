@@ -1,6 +1,6 @@
 /* Product details inside the redesigned Luxora marketplace.
-   This is a visual-only page for preview departments and a test-cart page
-   for products explicitly allowed by LuxoraStore. No legacy #/shop/p routes. */
+   This shows Amazon listings for groceries, preview cards for other departments,
+   and the test cart for products explicitly allowed by LuxoraStore. No legacy #/shop/p routes. */
 (function () {
   'use strict';
   let model = null, wasDetail = false, catalogScroll = 0, listenersAttached = false;
@@ -73,7 +73,8 @@
     if (sel.kind === 'missing') return '<section class="fm-detail-missing"><h1>Product not found</h1><p><a href="#/market">← Back to shopping</a></p></section>';
     const {store:S,art:Art}=model;
     const live=sel.kind==='product', p=sel.item;
-    const name=live ? p.name : p[0];
+    const grocery=live ? null : model.groceryListings?.[p[0]];
+    const name=live ? p.name : (grocery?.name || p[0]);
     const category=live ? p.store || 'Electronics' : sel.category[0].toUpperCase()+sel.category.slice(1);
     const photo=live ? Art.product(p,0) : pictureForPreview(p);
     let info='';
@@ -97,6 +98,10 @@
         '<button type="button" class="fm-detail-add" data-fm-detail-add="'+esc(p.id)+'">Add to Cart <span aria-hidden="true">→</span></button>'+
         '<p class="fm-detail-muted">Luxora checkout is in test mode. No real payment or delivery.</p>';
       info=price+desc+featureList+controls;
+    } else if (grocery) {
+      info='<p class="fm-detail-description">Shop this listing from '+esc(grocery.retailer)+' on Amazon.</p>'+
+        '<a class="fm-detail-add" href="https://www.amazon.com/dp/'+esc(grocery.asin)+'" target="_blank" rel="noopener noreferrer">View on Amazon <span aria-hidden="true">↗</span></a>'+
+        '<p class="fm-detail-muted">Product illustration. Amazon shows current price, availability and delivery options for your ZIP code. Grocery orders are placed on Amazon, not Luxora.</p>';
     } else {
       info='<p class="fm-detail-description">'+esc(name)+' — explore this category in Luxora.</p>'+
         '<p class="fm-detail-muted">Illustrative product image. Pricing, stock, and ordering are not yet configured for this category.</p>';

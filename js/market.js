@@ -1,6 +1,6 @@
 /* Luxora FreshMart-inspired marketplace storefront.
-   The uploaded reference art is decorative. All new department inventory is preview-only;
-   existing electronics and Stripe TEST mode remain connected to Luxora's store. */
+   Grocery listings link to Amazon; other new departments remain previews.
+   Existing electronics and Stripe TEST mode remain connected to Luxora's store. */
 (() => {
   const root = document.getElementById('marketRoot');
   if (!root) return;
@@ -12,6 +12,39 @@
     ['beauty','Beauty','🧴'],['sports','Sports','⚽'],
     ['toys','Toys & Games','🧸'],['books','Books','📚']
   ];
+  // Exact Amazon catalog listings. Prices and availability are determined by Amazon.
+  const groceryListings = {
+    "Fresh Vegetables": {
+      "name": "Organic Broccoli, 1 Each",
+      "asin": "B000P6L3K0",
+      "retailer": "Whole Foods Market"
+    },
+    "Farm Eggs": {
+      "name": "365 Large Brown Grade A Eggs, 12 Count",
+      "asin": "B074H5HJ32",
+      "retailer": "Whole Foods Market"
+    },
+    "Fresh Bananas": {
+      "name": "Organic Banana, 1 Each",
+      "asin": "B0787Y4V6T",
+      "retailer": "Whole Foods Market"
+    },
+    "Whole Milk": {
+      "name": "Amazon Grocery Whole Milk, 1 Gallon",
+      "asin": "B0D6TFZBF8",
+      "retailer": "Amazon Fresh"
+    },
+    "Premium Rice": {
+      "name": "365 Organic Jasmine Thai White Rice, 32 oz",
+      "asin": "B084NJJJQ7",
+      "retailer": "Whole Foods Market"
+    },
+    "Organic Tomatoes": {
+      "name": "365 Organic Grape Tomatoes, 12 oz",
+      "asin": "B000NOCRO0",
+      "retailer": "Whole Foods Market"
+    }
+  };
   const previews = {
     groceries:[['Fresh Vegetables','🥬'],['Farm Eggs','🥚'],['Fresh Bananas','🍌'],['Whole Milk','🥛'],['Premium Rice','🍚'],['Organic Tomatoes','🍅']],
     fashion:[['Everyday Clothing','👕'],['Sneakers','👟'],['Dresses','👗'],['Handbags','👜']],
@@ -78,22 +111,25 @@
       '</div></div></article>';
   }
   function previewCard(p) {
+    const grocery = groceryListings[p[0]];
+    const name = grocery ? grocery.name : p[0];
     const category = Object.entries(previews).find(([,items])=>items.some(x=>x[0]===p[0]))?.[0] || 'catalog';
     const cell = PACKSHOT_CELLS[p[0]];
     const photo = PREVIEW_PHOTOS[p[0]];
     const picture = cell
-      ? '<span class="fm-sprite-photo fm-sprite-'+cell[0]+'-'+cell[1]+'" role="img" aria-label="'+esc(p[0])+'"></span>'
+      ? '<span class="fm-sprite-photo fm-sprite-'+cell[0]+'-'+cell[1]+'" role="img" aria-label="'+esc(grocery ? p[0]+' illustration' : p[0])+'"></span>'
       : photo ? '<img class="fm-preview-photo" src="'+esc(photo)+'" alt="'+esc(p[0])+'" loading="lazy" decoding="async">' : '';
+    const amazon = grocery ? '<div class="fm-product-bottom"><a class="fm-view-details" href="https://www.amazon.com/dp/'+esc(grocery.asin)+'" target="_blank" rel="noopener noreferrer">View on Amazon ↗</a></div>' : '';
     return '<article class="fm-product-card fm-product-card--preview">'+
-      '<a class="fm-product-photo" href="'+previewLink(p)+'" aria-label="View '+esc(p[0])+' details"><span class="fm-preview-emoji" aria-hidden="true">'+p[1]+'</span>'+picture+'</a>'+
-      '<div class="fm-product-info"><small>'+esc(category.charAt(0).toUpperCase()+category.slice(1))+'</small><h3><a href="'+previewLink(p)+'">'+esc(p[0])+'</a></h3></div></article>';
+      '<a class="fm-product-photo" href="'+previewLink(p)+'" aria-label="View '+esc(name)+' details"><span class="fm-preview-emoji" aria-hidden="true">'+p[1]+'</span>'+picture+'</a>'+
+      '<div class="fm-product-info"><small>'+esc(grocery ? grocery.retailer+' · Amazon' : category.charAt(0).toUpperCase()+category.slice(1))+'</small><h3><a href="'+previewLink(p)+'">'+esc(name)+'</a></h3>'+amazon+'</div></article>';
   }
   function mainProducts() {
     const q=query.trim();
     let real=products.filter(p=>dept==='all'||dept==='electronics');
     if(q) real=real.filter(p=>match([p.name,p.store,p.category,...(p.tags||[])].join(' '),q));
     let planned = (dept==='all' ? Object.values(previews).flat() : (previews[dept]||[]));
-    if(q) planned=planned.filter(p=>match(p[0],q));
+    if(q) planned=planned.filter(p=>match([p[0],groceryListings[p[0]]?.name,groceryListings[p[0]]?.retailer].filter(Boolean).join(' '),q));
     let cards='';
     if(dept==='all' || dept==='electronics') cards+=real.slice(0,(q||allProducts)?60:10).map(electronicCard).join('');
     if(dept!=='electronics') cards+=planned.slice(0,(q||allProducts)?60:(dept==='all'?6:15)).map(previewCard).join('');
@@ -132,14 +168,14 @@
             '<div><span>♧</span><strong>Flash Savings</strong><small>See current deals</small></div>'+
             '<div><span>▧</span><strong>Delivery Pass</strong><small>Delivery information</small></div>'+
             '<div><span>♨</span><strong>Prepared Meals</strong><small>Explore categories</small></div>'+
-          '</div><p class="fm-concept-note">Design preview: same-day delivery and grocery sales are not active. Checkout for existing items is in test mode.</p>':'')+
+          '</div><p class="fm-concept-note">Groceries are sold on Amazon. Check local pricing, availability and delivery there. Luxora checkout for electronics is in test mode.</p>':'')+
           '<section class="fm-categories" id="marketBrowse"><div class="fm-section-header"><div><h2>Shop by Category</h2><p>Find exactly what you need</p></div></div><div class="fm-category-list">'+categories()+'</div></section>'+
           mainProducts()+
         '</main>'+
-        '<footer class="fm-footer"><span class="fm-footer-logo">Luxora</span><span>Online shopping demo · Checkout uses test payments · No real delivery orders</span><a href="#/assistant">Luxora AI</a></footer>'+
+        '<footer class="fm-footer"><span class="fm-footer-logo">Luxora</span><span>Groceries: shop on Amazon · Electronics: Luxora test checkout</span><a href="#/assistant">Luxora AI</a></footer>'+
       '</div>';
     window.LuxoraMarketDetails?.render(root,{
-      products,previews,packshots:PACKSHOT_CELLS,photos:PREVIEW_PHOTOS,store:S,art:Art
+      products,previews,groceryListings,packshots:PACKSHOT_CELLS,photos:PREVIEW_PHOTOS,store:S,art:Art
     });
     badgeCount();
   }
